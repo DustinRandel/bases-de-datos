@@ -121,7 +121,7 @@ Para hacer una traducción correcta, sigue estos pasos en orden:
 
 1. **Cada entidad se convierte en una tabla.**
 2. **Elige una clave primaria para cada tabla.**
-3. **Para cada relación, crea una tabla** que incluya los atributos propios de la relación y las claves primarias de las entidades que conecta.
+3. **Para cada relación, crea una tabla** que incluya los atributos propios de la relación y las claves primarias de las entidades que conecta, que llegan como **claves ajenas**.
 4. **Elige la clave primaria de cada una de estas tablas de relación.**
 5. **Valora fusionar tablas**, añadiendo la clave primaria de una tabla dentro de otra, para reducir la redundancia y no tener tablas innecesarias.
 
