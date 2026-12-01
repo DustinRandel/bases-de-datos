@@ -99,3 +99,8 @@
 .md-header__button.md-logo { padding: .2rem .4rem; }
 [data-md-color-scheme="slate"] .md-typeset .abstract > .admonition-title::before { background-color: #B8C4D6; }
 [data-md-color-scheme="slate"] .md-typeset .admonition.abstract { border-color: #B8C4D6; }
+
+/* Soluciones de la autoevaluación: ocultas hasta pulsar el botón (docs/javascripts/soluciones.js) */
+.md-typeset .soluciones { display: none; }
+body.ver-soluciones .md-typeset .soluciones { display: block; }
+.md-typeset .boton-soluciones { margin: .5em 0 1em; cursor: pointer; }

@@ -80,3 +80,6 @@ extra_css:
 # OJO: en un repo público siguen visibles en el .md. Nunca soluciones ahí.
 hooks:
   - hooks/notas_profesor.py
+
+extra_javascript:
+  - javascripts/soluciones.js

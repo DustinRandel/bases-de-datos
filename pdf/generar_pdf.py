@@ -83,9 +83,8 @@ with tempfile.TemporaryDirectory() as tmp:
     partes = [pikepdf.open(tmp / f) for f in ('portada.pdf', 'cuerpo.pdf')]
     for s in partes: out.pages.extend(s.pages)
     out.docinfo['/Title'] = str(meta.get('title', '')); out.docinfo['/Author'] = AUTOR; out.docinfo['/Creator'] = AUTOR
-    out.docinfo['/Producer'] = AUTOR
     with out.open_metadata(set_pikepdf_as_editor=False) as x:
-        x['dc:creator'] = [AUTOR]; x['dc:title'] = str(meta.get('title', ''))
+        x['dc:creator'] = [AUTOR]; x['dc:title'] = str(meta.get('title', '')); x['xmp:CreatorTool'] = AUTOR
     out.save(PDF)
     for s in partes: s.close()
 print('PDF generado:', PDF)
