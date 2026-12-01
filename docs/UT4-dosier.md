@@ -317,8 +317,9 @@ Como cada celda de una tabla solo puede guardar un valor, no puedes meter todos 
 ## 3.2 Cómo se transforma
 
 1. **Crea una tabla nueva** para el atributo multivaluado. Suele llevar su nombre en singular: `TELEFONO`.
-2. **Añade una clave ajena** que apunte a la clave primaria de la entidad a la que pertenece el atributo (la entidad «padre»).
-3. **Define la clave primaria** con la pareja (clave ajena, valor). Un cliente puede tener muchos teléfonos, pero el mismo teléfono no puede aparecer dos veces para el mismo cliente.
+2. **Dale un identificador propio** como clave primaria: `id_telefono`. Solo sirve para numerar las filas.
+3. **Añade una clave ajena** que apunte a la clave primaria de la entidad a la que pertenece el atributo (la entidad «padre»). No admite `NULL`: un teléfono siempre es de alguien.
+4. **Añade `UNIQUE` (clave ajena, valor)**. Un cliente puede tener muchos teléfonos, pero el mismo teléfono no puede aparecer dos veces para el mismo cliente.
 
 ![Atributo multivaluado (teléfonos) transformado en una tabla aparte](imagenes/UT4-diagrama-atributo-multivaluado.png)
 
@@ -326,19 +327,20 @@ Como cada celda de una tabla solo puede guardar un valor, no puedes meter todos 
     El `CLIENTE` tiene el identificador `dni`, el atributo compuesto `nombre_completo` (formado por `nombre` y `apellidos`), la fecha de nacimiento `fecha_nac`, el atributo derivado `edad` y el atributo multivaluado `telefono`:  
     ```text
     CLIENTE(dni_PK, nombre, apellidos, fecha_nac)
-    TELEFONO(dni_PK_FK, telefono_PK)
+    TELEFONO(id_telefono_PK, telefono, dni_FK)   (dni_FK NOT NULL)
+    UNIQUE (dni, telefono)
     ```
 
-| `dni` | `telefono` |
-|---|---|
-| 43123456A | 600111222 |
-| 43123456A | 971222333 |
-| 41987654B | 655444333 |
+| `id_telefono` | `telefono` | `dni` |
+|---|---|---|
+| 1 | 600111222 | 43123456A |
+| 2 | 971222333 | 43123456A |
+| 3 | 655444333 | 41987654B |
 
 El primer cliente tiene dos teléfonos y el segundo uno: no importa cuántos tenga cada uno. Fíjate en que el atributo compuesto no da tabla: sus partes (`nombre`, `apellidos`) pasan a ser columnas de `CLIENTE`.
 
 !!! ojo "Ojo"
-    A veces verás la tabla con un identificador propio: `TELEFONO(id_telefono_PK, telefono, dni_FK)`. Funciona, pero entonces nada impide guardar dos veces el mismo teléfono para el mismo cliente, salvo que añadas `UNIQUE (dni, telefono)`. En este módulo usamos la pareja (clave ajena, valor) como clave primaria.
+    Sin el `UNIQUE (dni, telefono)`, nada impide guardar dos veces el mismo teléfono para el mismo cliente: `id_telefono` sería distinto en cada fila. También verás la tabla sin identificador propio, con la pareja como clave primaria: `TELEFONO(dni_PK_FK, telefono_PK)`. Es correcta, pero en este módulo usamos el identificador propio.
 
 !!! ojo "Ojo"
     `edad` está dibujada con línea discontinua: es un **atributo derivado** (se calcula a partir de otros, en este caso de `fecha_nac`). Lo habitual es no guardarlo como columna y calcularlo en la consulta, para que nunca quede desactualizado.
@@ -774,19 +776,20 @@ Hay tres maneras de intentar arreglarlo, y solo una es buena.
 
 **TELEFONO**
 
-| id_estudiante | telefono |
-|---|---|
-| 1 | 611 223 344 |
-| 1 | 971 445 566 |
-| 2 | 622 778 899 |
-| 3 | 633 101 202 |
-| 3 | 971 303 404 |
+| id_telefono | telefono | id_estudiante |
+|---|---|---|
+| 1 | 611 223 344 | 1 |
+| 2 | 971 445 566 | 1 |
+| 3 | 622 778 899 | 2 |
+| 4 | 633 101 202 | 3 |
+| 5 | 971 303 404 | 3 |
 
 ![1FN: los teléfonos pasan a la tabla TELEFONO](imagenes/UT4-diagrama-1fn.png)
 
 ```text
 ESTUDIANTE(id_estudiante_PK, nombre)
-TELEFONO(id_estudiante_PK_FK, telefono_PK)
+TELEFONO(id_telefono_PK, telefono, id_estudiante_FK)   (id_estudiante_FK NOT NULL)
+UNIQUE (id_estudiante, telefono)
 ```
 
 !!! ojo "Ojo"
@@ -797,9 +800,10 @@ TELEFONO(id_estudiante_PK_FK, telefono_PK)
 
     ```sql
     CREATE TABLE TELEFONO (
-      id_estudiante INT,
+      id_telefono INT PRIMARY KEY,
       telefono VARCHAR(15),
-      PRIMARY KEY (id_estudiante, telefono),
+      id_estudiante INT NOT NULL,
+      UNIQUE (id_estudiante, telefono),
       FOREIGN KEY (id_estudiante) REFERENCES ESTUDIANTE(id_estudiante)
     );
     ```
@@ -1169,7 +1173,8 @@ ENTIDADES
   Débil por ID ...... PK = PK propietaria + clave parcial
   Débil por E ....... PK propia + FK a propietaria NOT NULL
 ATRIBUTOS
-  Multivaluado ...... tabla aparte (FK, valor); PK = las dos
+  Multivaluado ...... tabla aparte: id propio PK, FK NOT NULL,
+                      UNIQUE (FK, valor)
   Derivado .......... normalmente no se guarda
 RELACIONES BINARIAS
   N:M ............... tabla puente, PK = (id_A, id_B)
@@ -1198,7 +1203,7 @@ DEPENDENCIAS
   transitiva ....... clave → B → C (B no clave)         → rompe 3FN
 
 1FN   valores atómicos, sin grupos repetitivos, con PK
-      arreglo: multivaluado → tabla aparte con FK (_PK_FK)
+      arreglo: multivaluado → tabla aparte con id propio y FK
 2FN   1FN + sin dependencias parciales
       clave simple → ya está en 2FN
       arreglo: cada parte de la clave → su tabla; la pareja queda _PK_FK
@@ -1283,13 +1288,15 @@ FNBC  3FN + todo determinante es clave candidata
 
     ```text
     CLIENTE(dni_PK, nombre)
-    TELEFONO(dni_PK_FK, telefono_PK)
+    TELEFONO(id_telefono_PK, telefono, dni_FK)   (dni_FK NOT NULL)
+    UNIQUE (dni, telefono)
     PEDIDO(num_pedido_PK, fecha, dni_FK)   (dni_FK NOT NULL)
     PRODUCTO(cod_prod_PK, precio)
     CONTIENE(num_pedido_PK_FK, cod_prod_PK_FK, cantidad)
     ```
 
     `dni_FK` es `NOT NULL` porque todo pedido es de un cliente. La N:M da tabla propia y `cantidad` va en ella, porque depende del pedido y del producto a la vez.
+
 10. Las dos participaciones son opcionales, así que puedes elegir. Por ejemplo, `EMPLEADO(id_emp_PK, nombre, num_taquilla_FK)`. La clave ajena lleva `UNIQUE`, para que una taquilla no sea de dos empleados, y admite `NULL`, para los empleados sin taquilla.
 
 ### Normalización
