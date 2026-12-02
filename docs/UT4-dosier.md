@@ -192,6 +192,9 @@ CREATE TABLE NOTA (
 
 Las claves ajenas llevan `NOT NULL` porque en el diagrama cada nota tiene **obligatoriamente** un alumno, una asignatura y un profesor (barra doble junto a `ALUMNO`, `ASIGNATURA` y `PROFESOR`: uno y obligatorio).
 
+!!! ojo "Ojo"
+    `NOT NULL` y `UNIQUE` son **restricciones del diseño físico**: se escriben en el `CREATE TABLE`. En esta unidad las verás para entender por qué cada clave ajena va donde va, pero cuando transformes un diagrama solo se te pide el **esquema relacional**: las tablas, sus columnas, la clave primaria y las claves ajenas. Las restricciones las escribirás en la unidad de SQL.
+
 !!! comprueba "Comprueba"
     1. ¿Qué es el mundo conceptual y qué es el mundo lógico? ¿Con qué se representa cada uno?
     2. Enumera los cinco pasos de la transformación.
