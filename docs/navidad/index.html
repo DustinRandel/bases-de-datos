@@ -30,7 +30,7 @@ section:not(#espera){padding:1.1rem .7rem}h1,h2,p{margin:0}h1,h2{font-size:clamp
 <div class="barra"><div id="progreso"></div></div>
 <div class="fila datos"><span>Puntos <b id="jPts">0</b></span><span>Mejor <b id="jRec">0</b></span><span>Nivel <b id="nivel">1</b></span><span id="jVidas"></span></div>
 <div class="zona"><canvas id="juego" aria-label="Mueve la tabla con las flechas, el ratón o el dedo"></canvas>
-<div id="jCapa"><div id="jMsg"><b>¿Hasta dónde llegas?</b>Atrapa regalos 🎁 y estrellas ⭐. Esquiva las cajas rojas y recoge los poderes de color turquesa.<br><br>Mueve la tabla con el ratón, el dedo o las flechas. Cada 8 aciertos seguidos sube el multiplicador.</div><button id="jBtn">Jugar</button></div></div>
+<div id="jCapa"><div id="jMsg"><b>¿Hasta dónde llegas?</b>Mueve la tabla con el dedo, el ratón o las flechas. Recoge 🎁, ⭐ y poderes turquesa.<br><br><span style="color:#ffacac">Esquiva las cajas rojas.</span> LIKE zigzaguea, LOCK te persigue y SPLIT se parte en dos.</div><button id="jBtn">Jugar</button></div></div>
 <div id="activos"></div>
 <div class="premio" id="panel"><div class="fila"><strong id="tier"></strong><span id="objetivo"></span></div><div id="avance" class="barra"><div id="relleno"></div></div><div id="marcas" class="fila"></div></div>
 <p id="frase"></p>
@@ -42,21 +42,30 @@ section:not(#espera){padding:1.1rem .7rem}h1,h2,p{margin:0}h1,h2{font-size:clamp
 <script id="motor">
 // Coordenadas proporcionales para que móvil y ordenador tengan la misma dificultad.
 function ritmo(t){
-  const r = Math.min(1, Math.log1p(t/48)/Math.log1p(180/48));
-  return {vel:.48+1.23*r, intervalo:.70-.49*r, riesgo:.18+.26*r, nivel:1+Math.min(9,Math.floor(t/20))};
+  const escalon=Math.min(9,Math.floor(t/12));
+  const r=.72*escalon+.28*Math.min(9,t/12);
+  return {vel:.62+.156*r, intervalo:.56*.884**r, riesgo:.28+.023*r, nivel:1+escalon};
 }
 function partida(azar=Math.random, aviso=()=>{}){
   const p={x:.5,meta:.5,t:0,pts:0,vidas:3,filas:0,racha:0,objetos:[],inmune:0,escudo:false,join:0,index:0};
-  let falta=.2,bonus=5,bolsa=[],ultimoRojo=false;
+  let falta=.2,bonus=5,bolsa=[],rojos=0,estreno=0;
+  const nuevos=['LIKE','LOCK','SPLIT'],entrada=[6,12,24];
   function soltar(r){
-    let tipo;
+    let tipo,rotulo;
     if(p.t>=bonus){
       if(!bolsa.length) bolsa=['BACKUP','JOIN','INDEX','ROLLBACK'];
       tipo=bolsa.splice(Math.floor(azar()*bolsa.length),1)[0];bonus=p.t+7+azar()*4;
-    }else tipo=azar()<r.riesgo && !ultimoRojo?'rojo':azar()<.085?'estrella':'regalo';
-    ultimoRojo=tipo==='rojo';
-    const dx=ultimoRojo&&p.t>30&&azar()<.5?(azar()<.5?-1:1)*(.13+.02*r.nivel):0;
-    p.objetos.push({tipo,x:.1+.8*azar(),y:-.06,v:r.vel*(.94+.12*azar()),dx,rotulo:azar()<.5?'DROP':'DELETE'});
+    }else if(rojos<2 && p.t>=entrada[estreno]){
+      tipo='rojo';rotulo=nuevos[estreno++];
+    }else if(rojos<2 && azar()<r.riesgo){
+      tipo='rojo';
+      rotulo=estreno && azar()<.55?nuevos[Math.floor(azar()*estreno)]:azar()<.5?'DROP':'DELETE';
+    }else tipo=azar()<.085?'estrella':'regalo';
+    rojos=tipo==='rojo'?rojos+1:0;
+    const signo=azar()<.5?-1:1,dx=rotulo==='DELETE'?signo*(.19+.03*r.nivel):0;
+    const margen=rotulo==='SPLIT'?.32:rotulo==='LIKE'?.23:.1;
+    const x=margen+(1-2*margen)*azar();
+    p.objetos.push({tipo,x,origen:x,y:-.06,v:r.vel*(.96+.08*azar()),dx,rotulo,signo});
   }
   function recoger(o){
     const tipo=o.tipo;
@@ -88,10 +97,21 @@ function partida(azar=Math.random, aviso=()=>{}){
     if(falta<=0){soltar(r);falta+=r.intervalo*(.9+.2*azar())}
     for(let i=p.objetos.length-1;i>=0;i--){
       const o=p.objetos[i],fila=o.tipo==='estrella'||o.tipo==='regalo';
-      o.y+=o.v*reloj;o.x+=o.dx*reloj;
+      const dy=o.v*reloj;
+      o.y+=dy;o.x+=o.dx*reloj;
+      if(o.rotulo==='LOCK'&&o.y<.46){
+        // Deja tiempo para esquivar después de fijar la trayectoria.
+        o.x+=Math.max(-.64*dy,Math.min(.64*dy,p.x-o.x));
+      }else if(o.rotulo==='LIKE'){
+        o.x=o.origen+o.signo*.13*Math.sin(o.y*2.5*Math.PI);
+      }else if(o.rotulo==='SPLIT'&&!o.hijo&&o.y>=.32){
+        p.objetos.splice(i,1);
+        for(const lado of [-1,1])p.objetos.push({...o,hijo:true,dx:lado*.42*o.v,signo:lado});
+        continue;
+      }
       if(o.x<.09||o.x>.91){o.dx*=-1;o.x=Math.max(.09,Math.min(.91,o.x))}
       if(fila&&p.join>0&&o.y>.46&&Math.abs(o.x-p.x)<.35)o.x+=(p.x-o.x)*Math.min(1,dt*11);
-      if(o.y>=.82&&o.y<=.93&&Math.abs(o.x-p.x)<(o.tipo==='rojo'?.163:.124)){
+      if(o.y>=.82&&o.y<=.93&&Math.abs(o.x-p.x)<(o.hijo?.135:o.tipo==='rojo'?.163:.124)){
         p.objetos.splice(i,1);recoger(o);if(!p.vidas)return;
       }else if(o.y>1.06){p.objetos.splice(i,1);if(fila)p.racha=0}
     }
@@ -167,14 +187,14 @@ const audio=(()=>{
   return {abrir,cerrar,efecto,get mudo(){return mudo},nivel(){if(!analizador)return 0;const a=new Float32Array(4096);analizador.getFloatTimeDomainData(a);return Math.max(...a.map(Math.abs))}};
 })();
 const premios=[['Bronce','🥉','#ffb984'],['Plata','🥈','#d0e6ff'],['Oro','🥇','#ffcf59']];
-const frases=['Estás a un COMMIT de las vacaciones.','JOIN atrae los regalos durante 8 segundos.','Papá Noel también hace copias de seguridad.','BACKUP te salva de un golpe.','Los renos están haciendo un JOIN con los regalos.','INDEX ralentiza la caída durante 6 segundos.','ROLLBACK recupera una vida. Si tienes las tres, te da 50 puntos.','El turrón no admite ROLLBACK.'];
+const frases=['Cada 8 aciertos seguidos sube el multiplicador.','LIKE zigzaguea. Fíjate en la estela.','Cuando LOCK fije la mira, sal de la línea roja.','SPLIT se divide. Puedes pasar por el centro.','JOIN atrae los regalos durante 8 segundos.','BACKUP te salva de un golpe.','INDEX ralentiza la caída durante 6 segundos.','ROLLBACK recupera una vida. Si tienes las tres, te da 50 puntos.','El turrón no admite ROLLBACK.'];
 const cv=$('juego'),g=cv.getContext('2d');
 let sesion=estado(),p=partida(),vivo=false,pausa=false,ultimo=0,raf=0,timer=0,fx=[],tecla=0,ancho,alto,nivelPremio=-1;
 function ver(id){for(const s of document.querySelectorAll('section'))s.hidden=s.id!==id}
 function metas(m){
   // La segunda partida ayuda, pero cada reintento adicional aporta menos ventaja.
-  const plata=[700,1400,1700,1800,1900,2000,2100,2200,2300,2400,2450,2500,2550,2600,2650];
-  const oro=[2300,4600,5500,5700,5900,6100,6200,6300,6400,6500,6600,6700,6800,6900,7000];
+  const plata=[600,850,950,1050,1150,1200,1250,1300,1350,1400,1450,1500,1550,1600,1700];
+  const oro=[1800,3100,3700,4000,4300,4500,4600,4700,4800,4900,5000,5100,5150,5200,5300];
   return {plata:plata[m-1],oro:oro[m-1]};
 }
 function progreso(){
@@ -249,14 +269,35 @@ function ajustar(){
 }
 function caja(x,y,w,h,r,color,borde){g.beginPath();if(g.roundRect)g.roundRect(x-w/2,y-h/2,w,h,r);else g.rect(x-w/2,y-h/2,w,h);g.fillStyle=color;g.fill();if(borde){g.strokeStyle=borde;g.lineWidth=1.5;g.stroke()}}
 function letra(t,x,y,size,color,anchoMax=ancho){g.font=`bold ${size}px system-ui,sans-serif`;g.fillStyle=color;g.fillText(t,x,y,anchoMax)}
+function avisoRojo(o,w,h){
+  const x=o.x*w,y=o.y*h;
+  g.save();g.lineWidth=2;g.setLineDash([4,5]);g.beginPath();g.moveTo(x,y);
+  if(o.rotulo==='LOCK'){
+    const sigue=o.y<.46;
+    g.strokeStyle=sigue?'#ff8b8866':'#ff8689cb';
+    const objetivo=sigue?p.x*w:x;
+    g.lineTo(objetivo,.89*h);g.stroke();g.setLineDash([]);
+    g.beginPath();g.arc(objetivo,.89*h,10,0,Math.PI*2);g.stroke();
+  }else if(o.rotulo==='SPLIT'&&!o.hijo){
+    g.strokeStyle='#ffad83b0';g.lineTo(x,.32*h);
+    for(const lado of [-1,1]){g.moveTo(x,.32*h);g.lineTo(x+lado*.21*w,.82*h)}g.stroke();
+  }else if(o.rotulo==='LIKE'){
+    g.strokeStyle='#ff9ecabf';g.lineWidth=3;
+    for(let i=1;i<=16;i++){const t=o.y-i*.014;g.lineTo(w*(o.origen+o.signo*.13*Math.sin(t*2.5*Math.PI)),t*h)}g.stroke();
+  }
+  g.restore();
+}
 function pintar(){
   const w=ancho,h=alto,u=Math.min(1,w/500);g.clearRect(0,0,w,h);g.textAlign='center';g.textBaseline='middle';
   for(let i=1;i<5;i++){g.fillStyle='#b9daef0d';g.fillRect(w*i/5,0,1,h)}
   for(let i=0;i<38;i++){g.fillStyle='#ccedff67';g.fillRect((i*137)%w,(i*139+p.t*(8+i%6))%h,2,2)}
+  for(const o of p.objetos)if(o.tipo==='rojo')avisoRojo(o,w,h);
   for(const o of p.objetos){
     const x=o.x*w,y=o.y*h;
     if(o.tipo==='rojo'){
-      caja(x,y,w*.155,28,7,'#ad2438','#ff8d8d');letra(o.rotulo,x,y,Math.max(11,14*u),'white',w*.14);
+      const color={LIKE:'#a32052',SPLIT:'#b13821',LOCK:o.y<.46?'#ae2136':'#db1c3e'}[o.rotulo]||'#a42232';
+      caja(x,y,w*(o.hijo?.093:.155),o.hijo?23:28,7,color,'#ffa5a1');
+      letra(o.hijo?(o.signo<0?'↙':'↘'):o.rotulo,x,y,o.hijo?18:Math.max(11,14*u),'white',w*.14);
     }else if(o.tipo==='regalo'||o.tipo==='estrella'){
       letra(o.tipo==='regalo'?'🎁':'⭐',x,y,Math.max(25,36*u),'#ffdf67');
     }else{
