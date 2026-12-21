@@ -22,7 +22,7 @@ section:not(#espera){padding:1.1rem .7rem}h1,h2,p{margin:0}h1,h2{font-size:clamp
 <body>
 <canvas id="nieve" aria-hidden="true"></canvas>
 <main>
-<div hidden id="demo">Prueba sin premio</div>
+<div hidden id="demo">Modo prueba del profe: no cuenta para el bombón</div>
 <section id="inicio"><div class="emoji">🎄</div><h1>Examen final de Navidad</h1><p>Gracias por contestar. Pulsa el botón para saber cuánto te toca esperar antes de irte.</p><button id="btn">Ver mi condena 🎅</button></section>
 <section hidden id="sorteo"><div class="emoji">🎁</div><h1>Te ha tocado esperar</h1><div id="minutos"></div><p id="unidad"></p><p>Mientras esperas puedes jugar por un bombón. Cuenta tu mejor partida. Tienes tres vidas y puedes volver a intentarlo.</p><button id="empezar">Empezar la cuenta atrás</button><p>Si vas a jugar con sonido, ponte los auriculares.</p></section>
 <section hidden id="espera">
@@ -218,7 +218,7 @@ function terminar(){
   const [nombre,icono,color]=premios[nivelPremio];
   $('ticket').style.setProperty('--tinte',color);$('medalla').textContent=icono;
   $('tierFinal').textContent=nombre;$('puntosFinal').textContent=`Mejor partida: ${sesion.mejor||0} puntos`;
-  if(prueba){$('etPremio').textContent='Resultado de prueba';$('recoger').textContent='Este ensayo no vale para recoger un bombón.'}
+  if(prueba){$('etPremio').textContent='Modo prueba del profe';$('recoger').textContent='Esta partida de prueba no vale para el bombón. Tus alumnos verán aquí su premio.'}
   ver('fin');
 }
 function tick(){
