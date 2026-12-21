@@ -28,6 +28,20 @@
   #frase { min-height:3.2rem; font-style:italic; opacity:.95; line-height:1.45; }
   .fin h2 { color:var(--oro); font-size:2rem; margin:.3rem 0; }
   small { opacity:.6; display:block; margin-top:1.2rem; }
+  .juego { margin:1.4rem 0 .2rem; }
+  .juego-hud { display:flex; justify-content:space-between; align-items:center; gap:.4rem 1rem; flex-wrap:wrap;
+    font-size:.95rem; margin-bottom:.45rem; font-variant-numeric: tabular-nums; }
+  .juego-hud b { color:var(--oro); }
+  .juego-zona { position:relative; border:2px solid rgba(242,193,78,.6); border-radius:14px; overflow:hidden;
+    background:linear-gradient(#123456, #081626); }
+  .juego canvas { position:static; inset:auto; z-index:auto; display:block; width:100%; height:300px;
+    pointer-events:auto; touch-action:none; cursor:crosshair; user-select:none; -webkit-user-select:none; }
+  .juego-capa { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:1rem 1.2rem; background:rgba(8,20,36,.84); line-height:1.5; font-size:.98rem; }
+  .juego-capa.oculto { display:none; }
+  .juego-capa b { color:var(--oro); font-size:1.1rem; }
+  .juego-capa button { font-size:1rem; padding:.6rem 1.4rem; margin-top:.9rem; background:var(--verde); box-shadow:0 5px 0 #0a2e18; }
+  .juego-capa button:active { box-shadow:0 1px 0 #0a2e18; }
 </style>
 </head>
 <body>
@@ -54,6 +68,23 @@
     <div id="reloj">00:00</div>
     <div class="barra"><div id="progreso"></div></div>
     <p id="frase"></p>
+    <div class="juego">
+      <div class="juego-hud">
+        <span>INSERT INTO puntos: <b id="jPts">0</b></span>
+        <span>Récord: <b id="jRec">0</b></span>
+        <span id="jVidas" title="Vidas">❤️❤️❤️</span>
+      </div>
+      <div class="juego-zona">
+        <canvas id="juego"></canvas>
+        <div class="juego-capa" id="jCapa">
+          <div id="jMsg"><b>Minijuego: la tabla regalos</b><br>
+          Mueve la tabla con el ratón o con el dedo y atrapa las filas 🎁.<br>
+          Las ⭐ son un COMMIT y valen 50. Si encadenas filas, la racha multiplica.<br>
+          Esquiva los DROP TABLE y los DELETE sin WHERE: al tercero te quedas sin base de datos.</div>
+          <button id="jBtn">Jugar</button>
+        </div>
+      </div>
+    </div>
     <small>Si recargas la página no cambia nada: la cuenta sigue donde iba.</small>
   </section>
 
@@ -108,10 +139,11 @@ let timer, ultimaFrase = -1;
 function correr(){
   const e = estado();
   ver("espera");
+  juego.ajustar();
   clearInterval(timer);
   const tick = () => {
     const resta = e.fin - Date.now();
-    if (resta <= 0) { clearInterval(timer); ver("fin"); return; }
+    if (resta <= 0) { clearInterval(timer); juego.parar(); ver("fin"); return; }
     const total = e.min * 60000;
     const s = Math.ceil(resta / 1000);
     $("reloj").textContent = String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
@@ -121,6 +153,230 @@ function correr(){
   };
   tick(); timer = setInterval(tick, 1000);
 }
+
+// Minijuego: la tabla regalos atrapa filas y esquiva sentencias peligrosas.
+const juego = (() => {
+  const cv = $("juego"), g = cv.getContext("2d");
+  const CLAVE_JUEGO = "bbdd-navidad-2026-juego";
+  const MONO = "ui-monospace, Consolas, 'Courier New', monospace";
+  const TIPOS = [
+    { t:"🎁", p:10, peso:62, bueno:true, msg:"INSERT" },
+    { t:"⭐", p:50, peso:7, bueno:true, msg:"COMMIT" },
+    { t:"DROP TABLE", peso:15, bueno:false, msg:"Tabla borrada" },
+    { t:"DELETE sin WHERE", peso:9, bueno:false, msg:"Adiós a todas las filas" }
+  ];
+  const PESO_TOTAL = TIPOS.reduce((a, t) => a + t.peso, 0);
+  let W = 0, H = 0, s = 30, cosas = [], textos = [], copitos = [];
+  let pts = 0, filas = 0, vidas = 3, racha = 0, tiempo = 0, sigSpawn = 0, temblor = 0;
+  let vivo = false, raf = 0, ultimo = 0, alSeguir = null;
+  const jug = { x:0, obj:0, w:0, h:0 }, teclas = { izq:false, der:false };
+  let record = parseInt(localStorage.getItem(CLAVE_JUEGO), 10) || 0;
+  $("jRec").textContent = record;
+
+  function limitar(v){ return Math.max(jug.w/2, Math.min(W - jug.w/2, v)); }
+  function ajustar(){
+    const w = cv.clientWidth; if (!w) return;
+    const nh = Math.round(Math.min(360, Math.max(320, w * .62)));
+    const fx = W ? w / W : 1, fy = H ? nh / H : 1;
+    for (const o of cosas) { o.x *= fx; o.y *= fy; }
+    W = w; H = nh;
+    cv.style.height = H + "px";
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    s = Math.max(26, Math.min(38, W / 15));
+    jug.w = s * 3.2; jug.h = s * 1.5;
+    jug.x = jug.x ? limitar(jug.x * fx) : W / 2; jug.obj = limitar(jug.obj ? jug.obj * fx : jug.x);
+    copitos = Array.from({ length: 30 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .6 + Math.random() * 1.6, v: 10 + Math.random() * 25 }));
+    pintar();
+  }
+  function hud(){
+    $("jPts").textContent = pts;
+    $("jRec").textContent = Math.max(record, pts);
+    $("jVidas").textContent = "❤️".repeat(Math.max(vidas, 0)) + "🤍".repeat(3 - Math.max(vidas, 0));
+  }
+  function capa(html, boton, accion){
+    $("jMsg").innerHTML = html; $("jBtn").textContent = boton; alSeguir = accion;
+    $("jCapa").classList.remove("oculto");
+  }
+  function elegir(){
+    let r = Math.random() * PESO_TOTAL;
+    for (const t of TIPOS) { r -= t.peso; if (r < 0) return t; }
+    return TIPOS[0];
+  }
+  function crear(){
+    const tp = elegir();
+    let w, h;
+    if (tp.bueno) { w = h = s * 1.15; }
+    else { g.font = `700 ${Math.round(s * .45)}px ${MONO}`; w = Math.min(W * .8, g.measureText(tp.t).width + s * .7); h = s * .95; }
+    const v = (H / 320) * (105 + Math.min(tiempo, 150) * 1.5 + Math.random() * 45);
+    cosas.push({ tp, w, h, x: w / 2 + Math.random() * (W - w), y: -h, v, fase: Math.random() * 6 });
+  }
+  function texto(t, x, y, color){
+    g.font = `700 ${Math.round(s * .5)}px ${MONO}`;
+    const m = Math.min(W / 2, g.measureText(t).width / 2 + 6);
+    textos.push({ t, x: Math.max(m, Math.min(W - m, x)), y, color, vida: 1.3 });
+  }
+
+  function paso(dt){
+    tiempo += dt;
+    sigSpawn -= dt * 1000;
+    if (sigSpawn <= 0) { crear(); sigSpawn = Math.max(320, 880 - tiempo * 5) * (.7 + Math.random() * .6); }
+    if (teclas.izq) jug.obj = limitar(jug.obj - W * 1.1 * dt);
+    if (teclas.der) jug.obj = limitar(jug.obj + W * 1.1 * dt);
+    jug.x += (jug.obj - jug.x) * Math.min(1, dt * 20);
+    const jy = H - jug.h - 8, jx = jug.x - jug.w / 2;
+    for (let i = cosas.length - 1; i >= 0; i -= 1) {
+      const o = cosas[i];
+      o.y += o.v * dt; o.fase += dt * 3;
+      const izq = o.x - o.w / 2, der = o.x + o.w / 2, arriba = o.y - o.h / 2, abajo = o.y + o.h / 2;
+      if (abajo >= jy + 4 && arriba <= jy + jug.h * .6 && der >= jx + 4 && izq <= jx + jug.w - 4) {
+        cosas.splice(i, 1);
+        if (o.tp.bueno) {
+          racha += 1; filas += 1;
+          const p = o.tp.p * (1 + Math.floor(racha / 10));
+          pts += p;
+          texto(`${o.tp.msg} +${p}`, o.x, jy - 10, "#f2c14e");
+        } else {
+          vidas -= 1; racha = 0; temblor = .4;
+          texto(o.tp.msg, o.x, jy - 10, "#ff7676");
+          if (vidas <= 0) { hud(); acabar(); return; }
+        }
+        hud();
+      } else if (arriba > H) {
+        cosas.splice(i, 1);
+        if (o.tp.bueno && racha >= 5) texto("Racha perdida", o.x, H - jug.h - 30, "#9fc6ff");
+        if (o.tp.bueno) racha = 0;
+      }
+    }
+    for (let i = textos.length - 1; i >= 0; i -= 1) {
+      const t = textos[i]; t.y -= 40 * dt; t.vida -= dt * .9;
+      if (t.vida <= 0) textos.splice(i, 1);
+    }
+    for (const c of copitos) { c.y += c.v * dt; if (c.y > H) { c.y = -2; c.x = Math.random() * W; } }
+    temblor = Math.max(0, temblor - dt);
+  }
+
+  function caja(x, y, w, h, r){
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+  }
+  function pintar(){
+    if (!W) return;
+    g.save();
+    g.clearRect(0, 0, W, H);
+    if (temblor > 0) g.translate((Math.random() - .5) * temblor * 22, (Math.random() - .5) * temblor * 12);
+    g.fillStyle = "rgba(255,255,255,.55)";
+    g.beginPath();
+    for (const c of copitos) { g.moveTo(c.x, c.y); g.arc(c.x, c.y, c.r, 0, 6.3); }
+    g.fill();
+    g.textAlign = "center"; g.textBaseline = "middle";
+    for (const o of cosas) {
+      if (o.tp.bueno) {
+        g.save(); g.translate(o.x, o.y); g.rotate(Math.sin(o.fase) * .18);
+        g.font = `${Math.round(o.h * .95)}px sans-serif`;
+        g.fillText(o.tp.t, 0, 0);
+        g.restore();
+      } else {
+        caja(o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, 7);
+        g.fillStyle = "#9e1b24"; g.fill();
+        g.lineWidth = 2; g.strokeStyle = "#ff8a8a"; g.stroke();
+        g.fillStyle = "#fff"; g.font = `700 ${Math.round(s * .45)}px ${MONO}`;
+        g.fillText(o.tp.t, o.x, o.y + 1);
+      }
+    }
+    // La tabla «regalos»: cabecera dorada y filas
+    const jx = jug.x - jug.w / 2, jy = H - jug.h - 8, cab = jug.h * .42;
+    caja(jx, jy, jug.w, jug.h, 8);
+    g.fillStyle = "#f4ecd8"; g.fill();
+    g.save(); g.clip();
+    g.fillStyle = "#f2c14e"; g.fillRect(jx, jy, jug.w, cab);
+    g.strokeStyle = "rgba(20,83,45,.45)"; g.lineWidth = 1;
+    const fila = (jug.h - cab) / 2;
+    for (let k = 1; k < 2; k += 1) { g.beginPath(); g.moveTo(jx, jy + cab + fila * k); g.lineTo(jx + jug.w, jy + cab + fila * k); g.stroke(); }
+    g.beginPath(); g.moveTo(jx + jug.w * .3, jy + cab); g.lineTo(jx + jug.w * .3, jy + jug.h); g.stroke();
+    g.restore();
+    caja(jx, jy, jug.w, jug.h, 8);
+    g.lineWidth = 2; g.strokeStyle = "#14532d"; g.stroke();
+    g.fillStyle = "#14532d"; g.font = `700 ${Math.round(cab * .62)}px ${MONO}`;
+    g.fillText("regalos", jug.x, jy + cab / 2 + 1);
+    g.font = `${Math.round(fila * .62)}px ${MONO}`; g.fillStyle = "#333";
+    g.fillText(filas ? String(filas) : "", jx + jug.w * .15, jy + cab + fila * .5 + 1);
+    g.fillText(filas ? "🎁" : "vacía", jx + jug.w * .65, jy + cab + fila * .5 + 1);
+    g.fillText(filas > 1 ? String(filas - 1) : "", jx + jug.w * .15, jy + cab + fila * 1.5 + 1);
+    g.fillText(filas > 1 ? "🎁" : "", jx + jug.w * .65, jy + cab + fila * 1.5 + 1);
+    // Textos flotantes y racha
+    for (const t of textos) {
+      g.globalAlpha = Math.max(0, Math.min(1, t.vida));
+      g.font = `700 ${Math.round(s * .5)}px ${MONO}`;
+      g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.6)"; g.strokeText(t.t, t.x, t.y);
+      g.fillStyle = t.color; g.fillText(t.t, t.x, t.y);
+    }
+    g.globalAlpha = 1;
+    if (vivo && racha >= 3) {
+      g.textAlign = "left"; g.font = `700 ${Math.round(s * .45)}px ${MONO}`;
+      g.fillStyle = "#f2c14e";
+      const mult = 1 + Math.floor(racha / 10);
+      g.fillText(`Racha ${racha}` + (mult > 1 ? ` (x${mult})` : ""), 10, 16);
+    }
+    g.restore();
+    if (temblor > 0) { g.fillStyle = `rgba(255,40,40,${temblor * .45})`; g.fillRect(0, 0, W, H); }
+  }
+
+  function bucle(ts){
+    const dt = Math.min(.05, Math.max(0, (ts - ultimo) / 1000));
+    ultimo = ts;
+    if (!vivo) return;
+    paso(dt); pintar();
+    if (vivo) raf = requestAnimationFrame(bucle);
+  }
+  function arrancar(){
+    vivo = true; $("jCapa").classList.add("oculto");
+    ultimo = performance.now();
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(bucle);
+  }
+  function empezar(){
+    cosas = []; textos = []; pts = 0; filas = 0; vidas = 3; racha = 0; tiempo = 0; sigSpawn = 300; temblor = 0;
+    jug.obj = jug.x = W / 2;
+    hud(); arrancar();
+  }
+  function acabar(){
+    vivo = false; cancelAnimationFrame(raf);
+    temblor = 0; pintar();
+    const nuevo = pts > record;
+    if (nuevo) { record = pts; localStorage.setItem(CLAVE_JUEGO, String(record)); }
+    hud();
+    capa(`<b>Base de datos caída</b><br>Has insertado ${filas} ${filas === 1 ? "fila" : "filas"} y has hecho ${pts} puntos.<br>` +
+      (nuevo ? "Nuevo récord. Ni Papá Noel inserta tan rápido." : `Tu récord sigue en ${record}.`),
+      "Otra partida", empezar);
+  }
+  function pausar(){
+    if (!vivo) return;
+    vivo = false; cancelAnimationFrame(raf);
+    capa("<b>Partida en pausa</b><br>Las filas te esperan.", "Seguir", arrancar);
+  }
+  function parar(){
+    if (vivo && pts > record) { record = pts; localStorage.setItem(CLAVE_JUEGO, String(record)); }
+    vivo = false; cancelAnimationFrame(raf); teclas.izq = teclas.der = false;
+  }
+
+  $("jBtn").onclick = () => (alSeguir || empezar)();
+  function mover(e){ const r = cv.getBoundingClientRect(); jug.obj = limitar(e.clientX - r.left); }
+  cv.addEventListener("pointermove", mover);
+  cv.addEventListener("pointerdown", e => { mover(e); if (e.pointerType !== "mouse") cv.setPointerCapture?.(e.pointerId); });
+  addEventListener("keydown", e => {
+    if (!vivo) return;
+    if (e.key === "ArrowLeft") { teclas.izq = true; e.preventDefault(); }
+    if (e.key === "ArrowRight") { teclas.der = true; e.preventDefault(); }
+  });
+  addEventListener("keyup", e => {
+    if (e.key === "ArrowLeft") teclas.izq = false;
+    if (e.key === "ArrowRight") teclas.der = false;
+  });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
+  addEventListener("resize", ajustar);
+  return { ajustar, parar, get estado(){ return { vivo, pts, filas, vidas, racha, cosas: cosas.length, x: Math.round(jug.obj) }; } };
+})();
 // Si ya había un sorteo o una cuenta atrás en marcha, se retoma.
 (() => {
   const e = estado();
