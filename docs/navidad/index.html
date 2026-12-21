@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Examen final de Navidad: BBDD</title>
+<style>
+  :root { --rojo:#b3202a; --verde:#14532d; --oro:#f2c14e; --noche:#0b1d33; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif; color:#fff;
+    background: radial-gradient(ellipse at top, #1d4268 0%, var(--noche) 70%); overflow-x:hidden; }
+  canvas { position:fixed; inset:0; pointer-events:none; z-index:0; }
+  main { position:relative; z-index:1; width:min(640px, 92vw); padding:2rem 1.5rem; text-align:center;
+    background: rgba(8,20,36,.72); border:3px solid var(--oro); border-radius:20px; margin:1.5rem 0;
+    box-shadow: 0 0 40px rgba(242,193,78,.25); }
+  h1 { margin:.2rem 0 .4rem; font-size:1.7rem; }
+  .sub { opacity:.85; margin-bottom:1.5rem; line-height:1.5; }
+  button { font:inherit; font-weight:700; font-size:1.15rem; padding:.9rem 1.6rem; border:0; border-radius:999px;
+    color:#fff; background:var(--rojo); cursor:pointer; box-shadow:0 5px 0 #7a1219; transition:transform .1s; }
+  button:active { transform: translateY(4px); box-shadow:0 1px 0 #7a1219; }
+  .oculto { display:none; }
+  #minutos { font-size:5rem; font-weight:800; color:var(--oro); line-height:1; margin:.5rem 0; }
+  #reloj { font-size:3.2rem; font-variant-numeric: tabular-nums; font-weight:700; margin:.4rem 0 1rem; }
+  .barra { height:14px; border-radius:99px; background:#244; overflow:hidden; margin:1rem 0; }
+  .barra div { height:100%; width:0; background:linear-gradient(90deg,var(--verde),var(--oro),var(--rojo)); transition:width 1s linear; }
+  #frase { min-height:3.2rem; font-style:italic; opacity:.95; line-height:1.45; }
+  .fin h2 { color:var(--oro); font-size:2rem; margin:.3rem 0; }
+  small { opacity:.6; display:block; margin-top:1.2rem; }
+</style>
+</head>
+<body>
+<canvas id="nieve"></canvas>
+<main>
+
+  <section id="inicio">
+    <div style="font-size:3rem">🎄</div>
+    <h1>Examen final de Navidad</h1>
+    <p class="sub">Has terminado el formulario, así que solo queda la última prueba del trimestre.<br>
+    Pulsa el botón para saber cuánto tiempo tienes que esperar antes de poder irte.</p>
+    <button id="btn">Ver mi condena 🎅</button>
+  </section>
+
+  <section id="sorteo" class="oculto">
+    <div style="font-size:3rem">🎁</div>
+    <h1>Tu tiempo de espera es de</h1>
+    <div id="minutos">0</div>
+    <p class="sub" id="unidad">minutos</p>
+    <button id="empezar">Empezar la cuenta atrás</button>
+  </section>
+
+  <section id="espera" class="oculto">
+    <h1>Examen en curso</h1>
+    <div id="reloj">00:00</div>
+    <div class="barra"><div id="progreso"></div></div>
+    <p id="frase"></p>
+    <small>Si recargas la página no cambia nada: la cuenta sigue donde iba.</small>
+  </section>
+
+  <section id="fin" class="oculto fin">
+    <div style="font-size:3.5rem">🎅🎄🎁</div>
+    <h2>Examen superado</h2>
+    <p class="sub">Ya puedes irte. Gracias por el feedback: lo voy a leer entero y lo usaré para mejorar las clases cuando volvamos.<br><br>
+    Que paséis unas muy buenas Navidades, que descanséis y que comáis mucho turrón.<br>
+    Nos vemos en enero.</p>
+    <p style="color:var(--oro);font-weight:700">Felices fiestas, Dustin</p>
+  </section>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const CLAVE = "bbdd-navidad-2026";
+const frases = [
+  "Procesando tu respuesta en la nube de Papá Noel...",
+  "Un SELECT * FROM turrones WHERE sobran = TRUE.",
+  "Comprobando que no has dejado ninguna FK huérfana.",
+  "Los renos están haciendo un JOIN con los regalos.",
+  "Esto es como la cola del baño en Nochebuena: toca esperar.",
+  "Mientras tanto, piensa en tu cena de Navidad.",
+  "Estás a un COMMIT de las vacaciones.",
+  "Ejecutando ROLLBACK de tus ganas de clase... error, no hay transacción.",
+  "Cargando turrón: no apagues el ordenador.",
+  "Pro tip: mirar el reloj no hace que pase más rápido.",
+  "Consulta lenta. Alguien se ha olvidado de crear un índice.",
+  "Preguntándole a ChatGPT cuánto falta... no lo sabe tampoco."
+];
+function ver(id){ for (const s of ["inicio","sorteo","espera","fin"]) $(s).classList.toggle("oculto", s !== id); }
+function estado(){ try { return JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch(e){ return {}; } }
+function guardar(e){ localStorage.setItem(CLAVE, JSON.stringify(e)); }
+
+$("btn").onclick = () => {
+  let e = estado();
+  if (!e.min) { e.min = 1 + Math.floor(Math.random() * 15); guardar(e); }
+  mostrarSorteo(e.min);
+};
+function mostrarSorteo(m){
+  $("minutos").textContent = m;
+  $("unidad").textContent = m === 1 ? "minuto" : "minutos";
+  ver("sorteo");
+}
+$("empezar").onclick = () => {
+  const e = estado();
+  if (!e.fin) { e.fin = Date.now() + e.min * 60000; guardar(e); }
+  correr();
+};
+let timer, ultimaFrase = -1;
+function correr(){
+  const e = estado();
+  ver("espera");
+  clearInterval(timer);
+  const tick = () => {
+    const resta = e.fin - Date.now();
+    if (resta <= 0) { clearInterval(timer); ver("fin"); return; }
+    const total = e.min * 60000;
+    const s = Math.ceil(resta / 1000);
+    $("reloj").textContent = String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+    $("progreso").style.width = (100 * (1 - resta/total)) + "%";
+    const idx = Math.floor(s / 12) % frases.length;
+    if (idx !== ultimaFrase) { ultimaFrase = idx; $("frase").textContent = frases[idx]; }
+  };
+  tick(); timer = setInterval(tick, 1000);
+}
+// Si ya había un sorteo o una cuenta atrás en marcha, se retoma.
+(() => {
+  const e = estado();
+  if (e.fin) correr();
+  else if (e.min) mostrarSorteo(e.min);
+})();
+
+// Nieve
+const c = $("nieve"), x = c.getContext("2d");
+let copos = [];
+function ajustar(){ c.width = innerWidth; c.height = innerHeight; copos = Array.from({length: 110}, () => ({
+  x: Math.random()*c.width, y: Math.random()*c.height, r: 1 + Math.random()*3, v: .4 + Math.random()*1.2, d: Math.random()*6 })); }
+addEventListener("resize", ajustar); ajustar();
+(function nevar(){
+  x.clearRect(0,0,c.width,c.height); x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath();
+  for (const f of copos) { x.moveTo(f.x, f.y); x.arc(f.x, f.y, f.r, 0, 6.3); f.y += f.v; f.d += .01; f.x += Math.sin(f.d)*.5;
+    if (f.y > c.height) { f.y = -5; f.x = Math.random()*c.width; } }
+  x.fill(); requestAnimationFrame(nevar);
+})();
+</script>
+</body>
+</html>
