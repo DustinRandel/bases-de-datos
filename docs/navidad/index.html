@@ -48,13 +48,13 @@ function ritmo(t){
 }
 function partida(azar=Math.random, aviso=()=>{}){
   const p={x:.5,meta:.5,t:0,pts:0,vidas:3,filas:0,racha:0,objetos:[],inmune:0,escudo:false,join:0,index:0};
-  let falta=.2,bonus=5,bolsa=[],rojos=0,estreno=0;
+  let falta=.2,bonus=3,bolsa=[],rojos=0,estreno=0;
   const nuevos=['LIKE','LOCK','SPLIT'],entrada=[6,12,24];
   function soltar(r){
     let tipo,rotulo;
     if(p.t>=bonus){
       if(!bolsa.length) bolsa=['BACKUP','JOIN','INDEX','ROLLBACK'];
-      tipo=bolsa.splice(Math.floor(azar()*bolsa.length),1)[0];bonus=p.t+7+azar()*4;
+      tipo=bolsa.splice(Math.floor(azar()*bolsa.length),1)[0];bonus=p.t+4+azar()*2.5;
     }else if(rojos<2 && p.t>=entrada[estreno]){
       tipo='rojo';rotulo=nuevos[estreno++];
     }else if(rojos<2 && azar()<r.riesgo){
@@ -193,8 +193,8 @@ let sesion=estado(),p=partida(),vivo=false,pausa=false,ultimo=0,raf=0,timer=0,fx
 function ver(id){for(const s of document.querySelectorAll('section'))s.hidden=s.id!==id}
 function metas(m){
   // La segunda partida ayuda, pero cada reintento adicional aporta menos ventaja.
-  const plata=[600,850,950,1050,1150,1200,1250,1300,1350,1400,1450,1500,1550,1600,1700];
-  const oro=[1800,3100,3700,4000,4300,4500,4600,4700,4800,4900,5000,5100,5150,5200,5300];
+  const plata=[700,1000,1100,1200,1300,1400,1450,1500,1550,1600,1650,1700,1800,1850,1950];
+  const oro=[1950,3350,4000,4300,4650,4850,4950,5100,5200,5300,5400,5500,5550,5600,5700];
   return {plata:plata[m-1],oro:oro[m-1]};
 }
 function progreso(){
